@@ -199,6 +199,16 @@ missing_fields_in_debug = "allow"  # Manual Debug impls often intentionally omit
 [profile.release]
 strip = true
 
+# FIPS POC: aws-sigv4 fork (from the awslabs/aws-sdk-rust release commit for
+# the published 1.4.2, 466fd3a8726f372f72280c2fd4e42434c1e77f29) adding an
+# optional OpenSSL backend for the SigV4 SHA-256/HMAC primitives. The fork's
+# manifest keeps the published crate's registry dependencies, so it unifies
+# with the workspace's existing aws-credential-types/aws-smithy instances.
+# The default (rust-crypto) lane preserves upstream behavior byte-for-byte;
+# the supervisor's crypto-openssl build selects the openssl lane.
+[patch.crates-io]
+aws-sigv4 = { git = "https://github.com/Ygnas/aws-sdk-rust", rev = "8c44e9eacb8422543899e44491df63ed117c26d6" }
+
 [profile.dev]
 # Faster compile times for dev builds
 debug = 1
