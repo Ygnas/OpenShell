@@ -43,17 +43,26 @@ ENV CARGO_REGISTRIES_CRATES_IO_PROTOCOL=sparse
 WORKDIR /build
 COPY Cargo.toml Cargo.lock ./
 COPY .cargo/ .cargo/
+COPY deploy/konflux/cargo-auditable/package-scoped-graph.patch /tmp/cargo-auditable-package-scoped-graph.patch
 
 # Install before the sources so application changes do not rebuild it.
 # The published lock's dev-dependencies are not vendored. Strip them and pin
 # the normal dependencies with the prefetch lock. Cargo reads source
 # replacement from the package directory, so copy the Hermeto config there.
 # Keep the version in lockstep
-# with deploy/konflux/cargo-auditable/Cargo.toml.
+# with deploy/konflux/cargo-auditable/Cargo.toml. The package-scoped graph
+# patch fixes cargo-auditable 0.7.5's metadata fallback resolving features
+# across the whole workspace: without it the audit manifest lists
+# dependencies of workspace members that the selected executable never
+# links (e.g. the AWS-LC lane of other binaries in a crypto-openssl
+# supervisor build). It intersects the metadata with `cargo tree` for the
+# exact package, features, and target, and is activated per-build with
+# CARGO_AUDITABLE_PACKAGE_SCOPED_GRAPH=1 below.
 ARG CARGO_AUDITABLE_VERSION=0.7.5
 COPY deploy/konflux/cargo-auditable/Cargo.lock /tmp/cargo-auditable-prefetch.lock
 RUN set -eu \
     && cp -a "/cachi2/output/deps/cargo/cargo-auditable-${CARGO_AUDITABLE_VERSION}" /tmp/cargo-auditable \
+    && git -C /tmp/cargo-auditable apply --recount /tmp/cargo-auditable-package-scoped-graph.patch \
     && awk 'BEGIN { keep = 1 } /^\[dev-dependencies\./ { keep = 0 } keep' /tmp/cargo-auditable/Cargo.toml > /tmp/cargo-auditable/Cargo.toml.stripped \
     && mv /tmp/cargo-auditable/Cargo.toml.stripped /tmp/cargo-auditable/Cargo.toml \
     && grep -v -x 'resolver = "1"' /tmp/cargo-auditable/Cargo.toml > /tmp/cargo-auditable/Cargo.toml.resolver \
@@ -61,6 +70,7 @@ RUN set -eu \
     && awk 'BEGIN { RS=""; ORS="\n\n" } /name = "konflux-prefetch-auditable"/ { next } /name = "cargo-auditable"/ { sub(/\nsource = "[^"]*"\n/, "\n"); sub(/\nchecksum = "[^"]*"\n/, "\n") } { print }' /tmp/cargo-auditable-prefetch.lock > /tmp/cargo-auditable/Cargo.lock \
     && mkdir -p /tmp/cargo-auditable/.cargo \
     && cp .cargo/config.toml /tmp/cargo-auditable/.cargo/config.toml \
+    && cargo test --offline --locked --manifest-path /tmp/cargo-auditable/Cargo.toml --bin cargo-auditable package_key_tests \
     && cargo install --offline --locked --path /tmp/cargo-auditable --root /usr/local \
     && rm -rf /tmp/cargo-auditable /tmp/cargo-auditable-prefetch.lock
 
@@ -74,23 +84,33 @@ ARG OPENSHELL_VERSION=""
 
 # The alias re-adds `bundled-ca-roots`, which a bare `--no-default-features`
 # would drop, keeping the supervisor on the same trust roots as upstream.
+# `crypto-openssl` selects the system-OpenSSL crypto backend for this
+# downstream FIPS-lane build: the supervisor executable, the SSH transport
+# (russh fork), and the SigV4 signer (aws-sigv4 fork) all route their
+# cryptography through OpenSSL, and the binary links this image's
+# libssl/libcrypto dynamically.
 #
 # The telemetry half is a no-op here: openshell-core/telemetry stays on
 # transitively via openshell-supervisor-{network,process}, and no supervisor
 # crate calls the emitter, so the endpoint is absent either way. Kept in
 # lockstep with the gateway, which is where compiling telemetry out has effect.
 #
+# System OpenSSL: never vendor, always dynamic. `OPENSSL_STATIC` stays unset
+# because even `OPENSSL_STATIC=0` makes the pkg-config crate request static
+# flags (it checks variable presence, not value).
+#
 # Fail the build if the binary is static: see the header for why the
 # supervisor must link glibc dynamically.
 RUN . /tmp/build-env && \
     VER="${OPENSHELL_VERSION#v}" && \
     if [ -n "$VER" ]; then export OPENSHELL_GIT_VERSION="$VER"; fi && \
+    export OPENSSL_NO_VENDOR=1 OPENSSL_DYNAMIC=1 CARGO_AUDITABLE_PACKAGE_SCOPED_GRAPH=1 && \
     cargo auditable build --release \
         --target "${RUST_TARGET}" \
         --package openshell-supervisor \
         --bin openshell-supervisor \
         --no-default-features \
-        --features defaults-without-telemetry && \
+        --features defaults-without-telemetry,crypto-openssl && \
     mkdir -p /build/output && \
     cp /build/target/${RUST_TARGET}/release/openshell-supervisor /build/output/ && \
     readelf -l /build/output/openshell-supervisor > /tmp/program-headers && \
@@ -106,6 +126,10 @@ RUN . /tmp/build-env && \
 # ---------------------------------------------------------------------------
 # ubi-minimal-pqc already ships DEFAULT:PQ. No runtime RPMs: the binary is
 # copied onto the base as-is, so this stage has no Hermeto RPM prefetch.
+# The crypto-openssl build links the base's libssl.so.3/libcrypto.so.3
+# (openssl-libs el9) dynamically; the FIPS provider RPMs are also present in
+# the base. DEFAULT:PQ is not a FIPS lane — that reconciliation is tracked
+# separately and must not be claimed from this build.
 FROM registry.redhat.io/ubi9/ubi-minimal-pqc:9.9@sha256:5e9a0970f73f4800445c3ce0ca0d6b7ea1a8c620b81e735d16432db09d6787bc
 
 # Fail the build if the PQC base stops shipping DEFAULT:PQ.

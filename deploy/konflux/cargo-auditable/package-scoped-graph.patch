@@ -1,0 +1,163 @@
+diff --git a/src/collect_audit_data.rs b/src/collect_audit_data.rs
+index 0000000..0000000 100644
+--- a/src/collect_audit_data.rs
++++ b/src/collect_audit_data.rs
+@@ -1,6 +1,11 @@
+ use cargo_metadata::{Metadata, MetadataCommand};
+ use miniz_oxide::deflate::compress_to_vec_zlib;
++use std::{
++    collections::HashSet,
++    env,
++    process::Command,
++};
+ use std::str::from_utf8;
+ 
+ use crate::{
+@@ -24,7 +29,15 @@ pub fn compressed_dependency_list(rustc_args: &RustcArgs, target_triple: &str) -> Vec<u8> {
+         sbom_precursor.into()
+     } else {
+         // If no SBOM files are available, fall back to `cargo metadata`
+-        let metadata = get_metadata(rustc_args, target_triple);
++        let mut metadata = get_metadata(rustc_args, target_triple);
++        // `cargo metadata` resolves features across the workspace and reports
++        // optional dependencies even when the selected executable does not use
++        // them. For production builds that request package scoping, intersect
++        // its graph with `cargo tree` for the exact package, features, and target.
++        if env::var_os("CARGO_AUDITABLE_PACKAGE_SCOPED_GRAPH").is_some() {
++            filter_to_package_graph(&mut metadata, rustc_args, target_triple);
++        }
+         encode_audit_data(&metadata).unwrap()
+     };
+ 
+@@ -34,6 +47,96 @@ pub fn compressed_dependency_list(rustc_args: &RustcArgs, target_triple: &str) -> Vec<u8> {
+     compressed_json
+ }
+ 
++fn filter_to_package_graph(metadata: &mut Metadata, rustc_args: &RustcArgs, target_triple: &str) {
++    let package_name = env::var("CARGO_PKG_NAME")
++        .expect("CARGO_PKG_NAME must be set while Cargo invokes the rustc wrapper");
++    let cargo = env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
++    let manifest_dir = env::var_os("CARGO_MANIFEST_DIR")
++        .expect("CARGO_MANIFEST_DIR must be set while Cargo invokes the rustc wrapper");
++    let mut command = Command::new(cargo);
++    command
++        .current_dir(manifest_dir)
++        .args([
++            "tree",
++            "--edges",
++            "normal,build",
++            "--target",
++            target_triple,
++            "--prefix",
++            "none",
++            "--format",
++            "{p}",
++            "--package",
++        ])
++        .arg(&package_name);
++
++    let enabled_features = rustc_args.enabled_features();
++    if !enabled_features.contains(&"default") {
++        command.arg("--no-default-features");
++    }
++    let features = enabled_features
++        .into_iter()
++        .filter(|feature| *feature != "default")
++        .collect::<Vec<_>>();
++    if !features.is_empty() {
++        command.arg("--features").arg(features.join(","));
++    }
++
++    let original_args = CargoArgs::from_env()
++        .expect("CARGO_AUDITABLE_ORIG_ARGS set by cargo-auditable is unset");
++    if original_args.frozen {
++        command.arg("--frozen");
++    } else {
++        if original_args.offline {
++            command.arg("--offline");
++        }
++        if original_args.locked {
++            command.arg("--locked");
++        }
++    }
++    for config in original_args.config {
++        command.arg("--config").arg(config);
++    }
++    command.env_remove("RUSTC_WORKSPACE_WRAPPER");
++
++    let output = command
++        .output()
++        .expect("failed to run cargo tree for package-scoped audit metadata");
++    if !output.status.success() {
++        panic!(
++            "cargo tree failed while filtering audit metadata: {}",
++            String::from_utf8_lossy(&output.stderr)
++        );
++    }
++    let package_keys: HashSet<String> = from_utf8(&output.stdout)
++        .expect("cargo tree output is not UTF-8")
++        .lines()
++        .filter_map(package_key)
++        .collect();
++
++    let allowed_ids: HashSet<String> = metadata
++        .packages
++        .iter()
++        .filter(|package| {
++            package_keys.contains(&format!("{} v{}", package.name, package.version))
++        })
++        .map(|package| package.id.repr.clone())
++        .collect();
++    let root_id = metadata
++        .resolve
++        .as_ref()
++        .and_then(|resolve| resolve.root.as_ref())
++        .expect("cargo metadata did not return a root package")
++        .repr
++        .as_str();
++    assert!(
++        allowed_ids.contains(root_id),
++        "cargo tree did not include the root package {package_name}"
++    );
++
++    metadata
++        .packages
++        .retain(|package| allowed_ids.contains(&package.id.repr));
++    let resolve = metadata
++        .resolve
++        .as_mut()
++        .expect("cargo metadata did not return a dependency graph");
++    resolve
++        .nodes
++        .retain(|node| allowed_ids.contains(&node.id.repr));
++    for node in &mut resolve.nodes {
++        node.deps
++            .retain(|dependency| allowed_ids.contains(&dependency.pkg.repr));
++    }
++}
++
++fn package_key(line: &str) -> Option<String> {
++    let mut fields = line.split_whitespace();
++    let name = fields.next()?;
++    let version = fields.next()?.strip_prefix('v')?;
++    (!name.is_empty() && !version.is_empty()).then(|| format!("{name} v{version}"))
++}
++
+ fn get_metadata(args: &RustcArgs, target_triple: &str) -> Metadata {
+     let mut metadata_command = MetadataCommand::new();
+ 
+@@ -109,3 +212,16 @@ fn get_metadata(args: &RustcArgs, target_triple: &str) -> Metadata {
+     MetadataCommand::parse(stdout).expect("failed to parse cargo metadata output")
+ }
++
++#[cfg(test)]
++mod package_key_tests {
++    use super::package_key;
++
++    #[test]
++    fn parses_package_lines_and_ignores_non_package_output() {
++        assert_eq!(package_key("ring v0.17.14 (*)"), Some("ring v0.17.14".to_owned()));
++        assert_eq!(package_key("openshell-cli v0.0.0 (/workspace/crates/openshell-cli)"), Some("openshell-cli v0.0.0".to_owned()));
++        assert_eq!(package_key("warning: cargo tree warning"), None);
++    }
++}
