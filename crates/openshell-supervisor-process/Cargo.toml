@@ -15,6 +15,9 @@ openshell-sandbox-backend = { path = "../openshell-sandbox-backend" }
 openshell-core = { path = "../openshell-core", features = ["jwt"] }
 openshell-isolation-interface = { path = "../openshell-isolation-interface" }
 openshell-ocsf = { path = "../openshell-ocsf" }
+# Backend-neutral: the host binary (openshell-supervisor) selects the crypto
+# backend and forwards it via this crate's aws-lc/openssl features.
+openshell-crypto = { workspace = true }
 
 anyhow = { workspace = true }
 async-trait = "0.1"
@@ -23,7 +26,12 @@ bytes = { workspace = true }
 hex = "0.4"
 miette = { workspace = true }
 rand = "0.10"
-russh = "0.65.2"
+# Backend-neutral SSH transport: default features are off because they select
+# a crypto backend. `flate2` (compression) and `rsa` (backend-agnostic RSA key
+# plumbing via ssh-key's Mpint storage) are non-crypto behavior preserved from
+# the defaults; the aws-lc-rs/openssl backend features are forwarded from this
+# crate's own aws-lc/openssl features.
+russh = { version = "0.65.2", default-features = false, features = ["flate2", "rsa"] }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 tokio = { workspace = true }
@@ -32,6 +40,13 @@ tonic = { workspace = true, features = ["channel", "tls-native-roots"] }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 uuid = { workspace = true }
+
+[features]
+# Backend selection is forwarded by the host binary; keep a working AWS-LC
+# backend when building/testing this crate in isolation.
+default = ["aws-lc"]
+aws-lc = ["openshell-crypto/aws-lc", "russh/aws-lc-rs"]
+openssl = ["openshell-crypto/openssl", "russh/openssl"]
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

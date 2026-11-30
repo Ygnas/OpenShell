@@ -29,7 +29,7 @@ openshell-policy = { path = "../openshell-policy" }
 openshell-supervisor-middleware = { path = "../openshell-supervisor-middleware" }
 openshell-supervisor-middleware-builtins = { path = "../openshell-supervisor-middleware-builtins" }
 openshell-supervisor-network = { path = "../openshell-supervisor-network", default-features = false }
-openshell-supervisor-process = { path = "../openshell-supervisor-process" }
+openshell-supervisor-process = { path = "../openshell-supervisor-process", default-features = false }
 
 async-trait = "0.1"
 axum = { workspace = true }
@@ -64,7 +64,7 @@ tracing-subscriber = { workspace = true }
 uuid = { workspace = true }
 
 [features]
-default = ["telemetry", "bundled-ca-roots"]
+default = ["telemetry", "bundled-ca-roots", "crypto-aws-lc"]
 # Opt-in bundle for experimental features; stable builds leave it off.
 experimental = [
     "dep:openshell-policy-cedar-runtime",
@@ -74,6 +74,22 @@ system-ca-roots = ["telemetry"]
 defaults-without-telemetry = ["bundled-ca-roots"]
 telemetry = ["openshell-core/telemetry"]
 bundled-ca-roots = ["openshell-supervisor-network/bundled-ca-roots"]
+## Select the crypto backend compiled into this executable and the supervisor
+## library crates it links. Exactly one of crypto-aws-lc/crypto-openssl must
+## be enabled (enforced with compile_error! in src/crypto_lane.rs); the
+## executable installs the selected backend before any crypto use. AWS-LC
+## remains the default to match the current product behavior; downstream
+## FIPS builds select OpenSSL explicitly.
+crypto-aws-lc = [
+    "openshell-crypto/aws-lc",
+    "openshell-supervisor-process/aws-lc",
+    "openshell-supervisor-network/aws-lc",
+]
+crypto-openssl = [
+    "openshell-crypto/openssl",
+    "openshell-supervisor-process/openssl",
+    "openshell-supervisor-network/openssl",
+]
 
 [dev-dependencies]
 openshell-ocsf = { path = "../openshell-ocsf", features = ["test-support"] }

@@ -14,7 +14,8 @@ repository = "https://github.com/ai-openshell/openshell"
 
 [workspace.dependencies]
 # Product backend selection. Consumer crates inherit this choice.
-openshell-crypto = { path = "crates/openshell-crypto", default-features = false, features = ["aws-lc"] }
+# Libraries inherit only the facade. Executable packages select their backend.
+openshell-crypto = { path = "crates/openshell-crypto", default-features = false }
 # Async runtime
 tokio = { version = "1.53.3", features = ["full"] }
 
@@ -29,7 +30,10 @@ prost-types = "0.14"
 prost-reflect = { version = "0.16.5", features = ["serde"] }
 
 # HTTP server
-axum = { version = "0.8", features = ["ws"] }
+# WebSocket support (`ws`) needs a per-binary decision on its
+# Sec-WebSocket-Accept SHA-1 implementation, so it is not hardcoded here;
+# consumers that serve WebSocket upgrades (openshell-server) add it.
+axum = { version = "0.8" }
 tower = "0.5"
 tower-http = { version = "0.6", features = ["cors", "trace", "request-id"] }
 hyper = { version = "1.6", features = ["full"] }
@@ -74,7 +78,7 @@ opentelemetry-proto = { version = "0.33", default-features = false, features = [
 opentelemetry = "0.33"
 opentelemetry_sdk = { version = "0.33", features = ["rt-tokio"] }
 opentelemetry-http = { version = "0.33", default-features = false }
-opentelemetry-otlp = { version = "0.33", default-features = false, features = ["grpc-tonic", "gzip-tonic", "tls-aws-lc", "tls-roots", "trace"] }
+opentelemetry-otlp = { version = "0.33", default-features = false, features = ["grpc-tonic", "gzip-tonic", "tls-provider-agnostic", "tls-roots", "trace"] }
 tracing-opentelemetry = { version = "0.34", default-features = false, features = ["tracing-log"] }
 
 # Metrics
@@ -131,7 +135,10 @@ jsonwebtoken = { version = "10", default-features = false, features = ["use_pem"
 zeroize = { version = "1", features = ["derive"] }
 getrandom = "0.3"
 aws-lc-rs = "1.16"
-spiffe = { version = "0.15", default-features = false, features = ["workload-api-jwt", "jwt-verify-aws-lc-rs", "tracing"] }
+# jsonwebtoken backend for SPIFFE JWT-SVID verification is selected by the
+# consumer that actually verifies (openshell-server); the supervisor only
+# fetches tokens via the Workload API and needs no verifier.
+spiffe = { version = "0.15", default-features = false, features = ["workload-api-jwt", "tracing"] }
 
 # Filesystem embedding
 include_dir = "0.7"
@@ -208,6 +215,17 @@ strip = true
 # the supervisor's crypto-openssl build selects the openssl lane.
 [patch.crates-io]
 aws-sigv4 = { git = "https://github.com/Ygnas/aws-sdk-rust", rev = "8c44e9eacb8422543899e44491df63ed117c26d6" }
+# SSH stack forks (RHOAIENG-97009): russh adds an optional `openssl` backend
+# (ciphers, MACs, KEX, KDF, key format) so default-features = false plus the
+# aws-lc-rs/openssl forwarding keeps AWS-LC as the default while the
+# supervisor's crypto-openssl build selects OpenSSL. ssh-key and ssh-cipher
+# share the rust-ssh-key repository and must be pinned to the same revision;
+# ml-kem moves its SHA3/SHAKE auxiliary functions to OpenSSL under the same
+# selection (the lattice KEM operation itself stays in Rust).
+russh = { git = "https://github.com/akram/russh", rev = "1d8b2151d5cf5b300e133a62254f8549a9079033" }
+ssh-key = { git = "https://github.com/akram/rust-ssh-key", rev = "d032642a2e8b81514e232aea6a38138f458392db" }
+ssh-cipher = { git = "https://github.com/akram/rust-ssh-key", rev = "d032642a2e8b81514e232aea6a38138f458392db" }
+ml-kem = { git = "https://github.com/akram/KEMs", rev = "d34370f4e6e456b988d031cc46a6dddd82fd52d2" }
 
 [profile.dev]
 # Faster compile times for dev builds

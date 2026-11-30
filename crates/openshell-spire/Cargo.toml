@@ -17,7 +17,7 @@ openshell-crypto = { workspace = true }
 async-trait = "0.1"
 http = { workspace = true }
 prost = { workspace = true }
-spiffe = { workspace = true, features = ["workload-api-x509"] }
+spiffe = { workspace = true, features = ["workload-api-x509", "jwt-verify-aws-lc-rs"] }
 tokio = { workspace = true }
 tonic = { workspace = true, features = ["channel"] }
 tonic-prost = { workspace = true }

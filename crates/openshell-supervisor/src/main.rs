@@ -22,6 +22,7 @@ use tracing_subscriber::{Layer as _, layer::SubscriberExt as _, util::Subscriber
 
 mod logging;
 mod shared;
+mod crypto_lane;
 #[cfg(test)]
 #[path = "../../../tests/support/environment.rs"]
 mod test_environment;
