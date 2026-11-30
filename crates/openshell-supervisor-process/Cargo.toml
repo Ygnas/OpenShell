@@ -33,7 +33,6 @@ rand = "0.10"
 # crate's own aws-lc/openssl features.
 russh = { version = "0.65.2", default-features = false, features = ["flate2", "rsa"] }
 serde_json = { workspace = true }
-sha2 = { workspace = true }
 tokio = { workspace = true }
 tokio-stream = { workspace = true }
 tonic = { workspace = true, features = ["channel", "tls-native-roots"] }
@@ -54,6 +53,12 @@ rustix = { workspace = true, features = ["termios"] }
 
 [dev-dependencies]
 openshell-sandbox-backend = { path = "../openshell-sandbox-backend", features = ["test-support"] }
+# Unit tests exercise facade operations (boundary TLS material, fingerprints)
+# through the built-in AWS-LC default instead of installing a context, so the
+# suites pass in either lane. OpenSSL dispatch is proven separately: the
+# facade's own openssl test suite, the russh fork's backend, the audited
+# crypto-openssl binary graph, and the release-binary functional run.
+openshell-crypto = { workspace = true, features = ["aws-lc"] }
 
 openshell-ocsf = { path = "../openshell-ocsf", features = ["test-support"] }
 openshell-ocsf-validate = { path = "../openshell-ocsf-validate" }

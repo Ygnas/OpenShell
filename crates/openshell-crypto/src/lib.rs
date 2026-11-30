@@ -90,6 +90,10 @@ pub trait CryptoBackend: Send + Sync {
     fn fill_random(&self, output: &mut [u8]) -> Result<(), CryptoError>;
     /// Create an incremental SHA-256 computation.
     fn sha256_digest(&self) -> Result<Box<dyn Digest>, CryptoError>;
+    /// Compute SHA-1 over `data`. Not for security-sensitive use (collision
+    /// resistance is broken) — only for protocol fields that mandate SHA-1
+    /// non-cryptographically, such as RFC 6455's `Sec-WebSocket-Accept`.
+    fn sha1(&self, data: &[u8]) -> Result<[u8; 20], CryptoError>;
     /// Encrypt with a fresh random 96-bit nonce, appending the 128-bit GCM tag.
     fn seal(
         &self,
@@ -241,6 +245,12 @@ pub fn sha256(bytes: &[u8]) -> Result<[u8; 32], CryptoError> {
     digest.finish()
 }
 
+/// Compute SHA-1 using the selected implementation. Not for security-sensitive
+/// use — see [`CryptoBackend::sha1`].
+pub fn sha1(data: &[u8]) -> Result<[u8; 20], CryptoError> {
+    default_context().backend().sha1(data)
+}
+
 /// Install the JWT adapter if no provider has been installed.
 ///
 /// jsonwebtoken 10 does not expose its installed provider. A false return means
@@ -270,6 +280,17 @@ mod tests {
         digest.update(b"a").unwrap();
         digest.update(b"bc").unwrap();
         assert_eq!(digest.finish().unwrap(), expected);
+    }
+
+    #[test]
+    fn sha1_known_answer() {
+        // FIPS 180-4 SHA-1("abc"). SHA-1 is only for protocol-mandated fields
+        // (RFC 6455 Sec-WebSocket-Accept), never security-sensitive use.
+        let expected = [
+            0xa9, 0x99, 0x3e, 0x36, 0x47, 0x06, 0x81, 0x6a, 0xba, 0x3e,
+            0x25, 0x71, 0x78, 0x50, 0xc2, 0x6c, 0x9c, 0xd0, 0xd8, 0x9d,
+        ];
+        assert_eq!(sha1(b"abc").unwrap(), expected);
     }
 
     #[test]
@@ -400,6 +421,9 @@ mod tests {
         }
         fn sha256_digest(&self) -> Result<Box<dyn Digest>, CryptoError> {
             aws_lc::AwsLc.sha256_digest()
+        }
+        fn sha1(&self, _: &[u8]) -> Result<[u8; 20], CryptoError> {
+            Err(CryptoError::Operation)
         }
         fn seal(&self, _: &[u8; 32], _: &[u8], _: &[u8]) -> Result<aead::Sealed, CryptoError> {
             Err(CryptoError::Random)

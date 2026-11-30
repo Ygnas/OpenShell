@@ -4,7 +4,6 @@
 //! Driver-independent application listener configuration.
 
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 
 /// Explicitly enabled application ingress. Deployment details such as TLS
 /// Secret names belong to the driver, not to this common configuration.
@@ -158,15 +157,19 @@ pub fn service_route_hash_label(
     sandbox: &str,
     service: Option<&str>,
 ) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(gateway_name.as_bytes());
-    hasher.update([0]);
-    hasher.update(workspace.as_bytes());
-    hasher.update([0]);
-    hasher.update(sandbox.as_bytes());
-    hasher.update([0]);
-    hasher.update(service.unwrap_or("").as_bytes());
-    let digest = hasher.finalize();
+    // Naming hash for a route label; same bytes in the same order.
+    let digest = openshell_crypto::sha256(&{
+        let mut input = Vec::new();
+        input.extend_from_slice(gateway_name.as_bytes());
+        input.push(0);
+        input.extend_from_slice(workspace.as_bytes());
+        input.push(0);
+        input.extend_from_slice(sandbox.as_bytes());
+        input.push(0);
+        input.extend_from_slice(service.unwrap_or("").as_bytes());
+        input
+    })
+    .expect("sha256 is infallible with a correctly installed backend");
     base32_lower_no_padding(&digest[..10])
 }
 

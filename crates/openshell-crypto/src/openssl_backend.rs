@@ -10,7 +10,7 @@ use crate::{
 use openssl::{
     bn::BigNumContext,
     ec::PointConversionForm,
-    hash::{Hasher, MessageDigest},
+    hash::{hash, Hasher, MessageDigest},
     nid::Nid,
     pkey::{Id, PKey, Private},
     pkey_ctx::PkeyCtx,
@@ -63,6 +63,13 @@ impl CryptoBackend for OpenSsl {
             openssl::rand::rand_bytes(chunk).map_err(|_| CryptoError::Random)?;
         }
         Ok(())
+    }
+    fn sha1(&self, data: &[u8]) -> Result<[u8; 20], CryptoError> {
+        hash(MessageDigest::sha1(), data)
+            .map_err(|_| CryptoError::Operation)?
+            .as_ref()
+            .try_into()
+            .map_err(|_| CryptoError::Operation)
     }
     fn sha256_digest(&self) -> Result<Box<dyn Digest>, CryptoError> {
         Ok(Box::new(Sha256(
@@ -327,6 +334,27 @@ impl ProtocolBackend for OpenSsl {
 mod tests {
     use super::*;
     use crate::pki::SigningKey;
+
+    #[test]
+    fn sha1_matches_aws_lc() {
+        let data = b"the quick brown fox jumps over the lazy dog";
+        assert_eq!(
+            OpenSsl.sha1(data).unwrap(),
+            crate::aws_lc::AwsLc.sha1(data).unwrap()
+        );
+    }
+
+    #[test]
+    fn sha1_rfc6455_accept_key_vector() {
+        // RFC 6455 section 1.3: the accept-key hash input is the client key
+        // plus the fixed GUID; only the SHA-1 portion is asserted here.
+        let input = b"dGhlIHNhbXBsZSBub25jZQ==258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+        let expected = [
+            0xb3, 0x7a, 0x4f, 0x2c, 0xc0, 0x62, 0x4f, 0x16, 0x90, 0xf6,
+            0x46, 0x06, 0xcf, 0x38, 0x59, 0x45, 0xb2, 0xbe, 0xc4, 0xea,
+        ];
+        assert_eq!(OpenSsl.sha1(input).unwrap(), expected);
+    }
 
     #[test]
     fn signing_rejects_an_unmapped_algorithm() {

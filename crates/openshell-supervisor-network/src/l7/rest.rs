@@ -44,7 +44,6 @@ use openshell_core::secrets::{
     rewrite_http_header_block,
 };
 use openshell_ocsf::ctx::ctx as ocsf_ctx;
-use sha1::{Digest, Sha1};
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fmt::{self, Write as _};
@@ -1154,14 +1153,17 @@ where
     if options.identity_response_coding {
         header_bytes = require_identity_response_coding(&header_bytes)?;
     }
-    let websocket_response =
-        websocket_request
-            .as_ref()
-            .map(|request| WebSocketResponseValidation {
-                expected_accept: websocket_accept_for_key(&request.sec_key),
-                expected_extension: expected_websocket_extension.clone(),
-                offered_subprotocols: request.subprotocols.clone(),
-            });
+    let websocket_response = websocket_request.as_ref().map(|request| {
+        let expected_accept = match websocket_accept_for_key(&request.sec_key) {
+            Ok(accept) => accept,
+            Err(error) => return Err(error),
+        };
+        Ok(WebSocketResponseValidation {
+            expected_accept,
+            expected_extension: expected_websocket_extension.clone(),
+            offered_subprotocols: request.subprotocols.clone(),
+        })
+    }).transpose()?;
 
     let rewrite_span =
         if options.resolver.is_some() || contains_reserved_credential_marker_bytes(&header_bytes) {
@@ -3268,12 +3270,16 @@ fn parse_websocket_upgrade_request(raw_header: &[u8]) -> Result<Option<WebSocket
     }))
 }
 
-fn websocket_accept_for_key(sec_key: &str) -> String {
+fn websocket_accept_for_key(sec_key: &str) -> Result<String> {
     const WEBSOCKET_GUID: &str = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
-    let mut hasher = Sha1::new();
-    hasher.update(sec_key.as_bytes());
-    hasher.update(WEBSOCKET_GUID.as_bytes());
-    base64::engine::general_purpose::STANDARD.encode(hasher.finalize())
+    // SHA-1 is mandated by RFC 6455 for the accept key; it is not used for
+    // any security-sensitive purpose here. A backend failure fails the
+    // response validation rather than the process.
+    let mut input = Vec::with_capacity(sec_key.len() + WEBSOCKET_GUID.len());
+    input.extend_from_slice(sec_key.as_bytes());
+    input.extend_from_slice(WEBSOCKET_GUID.as_bytes());
+    let digest = openshell_crypto::sha1(&input).into_diagnostic()?;
+    Ok(base64::engine::general_purpose::STANDARD.encode(digest))
 }
 
 fn header_value_contains_token(value: &str, expected: &str) -> bool {
@@ -10528,7 +10534,7 @@ mod tests {
 
     #[test]
     fn websocket_accept_matches_rfc_6455_sample() {
-        assert_eq!(websocket_accept_for_key(VALID_WS_KEY), VALID_WS_ACCEPT);
+        assert_eq!(websocket_accept_for_key(VALID_WS_KEY).unwrap(), VALID_WS_ACCEPT);
     }
 
     #[test]
