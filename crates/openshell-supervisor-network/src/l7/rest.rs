@@ -1153,17 +1153,20 @@ where
     if options.identity_response_coding {
         header_bytes = require_identity_response_coding(&header_bytes)?;
     }
-    let websocket_response = websocket_request.as_ref().map(|request| {
-        let expected_accept = match websocket_accept_for_key(&request.sec_key) {
-            Ok(accept) => accept,
-            Err(error) => return Err(error),
-        };
-        Ok(WebSocketResponseValidation {
-            expected_accept,
-            expected_extension: expected_websocket_extension.clone(),
-            offered_subprotocols: request.subprotocols.clone(),
+    let websocket_response = websocket_request
+        .as_ref()
+        .map(|request| {
+            let expected_accept = match websocket_accept_for_key(&request.sec_key) {
+                Ok(accept) => accept,
+                Err(error) => return Err(error),
+            };
+            Ok(WebSocketResponseValidation {
+                expected_accept,
+                expected_extension: expected_websocket_extension.clone(),
+                offered_subprotocols: request.subprotocols.clone(),
+            })
         })
-    }).transpose()?;
+        .transpose()?;
 
     let rewrite_span =
         if options.resolver.is_some() || contains_reserved_credential_marker_bytes(&header_bytes) {
@@ -10534,7 +10537,10 @@ mod tests {
 
     #[test]
     fn websocket_accept_matches_rfc_6455_sample() {
-        assert_eq!(websocket_accept_for_key(VALID_WS_KEY).unwrap(), VALID_WS_ACCEPT);
+        assert_eq!(
+            websocket_accept_for_key(VALID_WS_KEY).unwrap(),
+            VALID_WS_ACCEPT
+        );
     }
 
     #[test]

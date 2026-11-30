@@ -8,14 +8,21 @@ use crate::proto::{
     SandboxPolicy as ProtoSandboxPolicy,
 };
 use prost::Message;
+use std::collections::HashMap;
+
 /// Lower-case hex encoding for a digest. `openshell_crypto::sha256` returns a
 /// plain `[u8; 32]`, not a type with its own `LowerHex` impl, so this replaces
-/// the `format!("{:x}", ...)` the RustCrypto `sha2`/`digest` crates used to
-/// provide for free.
+/// the `format!("{:x}", ...)` the `RustCrypto` `sha2` and `digest` crates
+/// used to provide for free.
 fn hex_encode(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    bytes
+        .iter()
+        .fold(String::with_capacity(bytes.len() * 2), |mut out, byte| {
+            use std::fmt::Write as _;
+            let _ = write!(out, "{byte:02x}");
+            out
+        })
 }
-use std::collections::HashMap;
 
 #[allow(clippy::cast_possible_truncation)]
 const fn canonical_size(value: usize) -> [u8; 8] {

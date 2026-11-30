@@ -10,7 +10,7 @@ use crate::{
 use openssl::{
     bn::BigNumContext,
     ec::PointConversionForm,
-    hash::{hash, Hasher, MessageDigest},
+    hash::{Hasher, MessageDigest, hash},
     nid::Nid,
     pkey::{Id, PKey, Private},
     pkey_ctx::PkeyCtx,
@@ -350,8 +350,8 @@ mod tests {
         // plus the fixed GUID; only the SHA-1 portion is asserted here.
         let input = b"dGhlIHNhbXBsZSBub25jZQ==258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
         let expected = [
-            0xb3, 0x7a, 0x4f, 0x2c, 0xc0, 0x62, 0x4f, 0x16, 0x90, 0xf6,
-            0x46, 0x06, 0xcf, 0x38, 0x59, 0x45, 0xb2, 0xbe, 0xc4, 0xea,
+            0xb3, 0x7a, 0x4f, 0x2c, 0xc0, 0x62, 0x4f, 0x16, 0x90, 0xf6, 0x46, 0x06, 0xcf, 0x38,
+            0x59, 0x45, 0xb2, 0xbe, 0xc4, 0xea,
         ];
         assert_eq!(OpenSsl.sha1(input).unwrap(), expected);
     }
