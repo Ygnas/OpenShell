@@ -499,6 +499,10 @@ fn validate_main_exit_marker(marker: Option<&Path>) -> Result<()> {
 }
 
 fn main() -> Result<()> {
+    // Install the selected crypto backend before any crypto-dependent startup
+    // path (debug-rpc, shared mode, exporters, gateway connections, JWT work)
+    // can run; fail closed on conflicts instead of mixing backends.
+    openshell_supervisor::crypto_startup::install_crypto_backend()?;
     let raw_args = std::env::args().collect::<Vec<_>>();
     if raw_args.get(1).map(String::as_str) == Some(DEBUG_RPC_SUBCOMMAND) {
         let runtime = tokio::runtime::Builder::new_current_thread()

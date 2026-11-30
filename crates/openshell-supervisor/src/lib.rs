@@ -21,6 +21,7 @@ mod activity_aggregator;
 pub mod app_listener;
 pub mod backend_setup;
 mod config_runtime;
+pub mod crypto_startup;
 mod denial_aggregator;
 mod endpoint_status;
 mod mechanistic_mapper;
