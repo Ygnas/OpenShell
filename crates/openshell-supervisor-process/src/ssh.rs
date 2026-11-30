@@ -1683,6 +1683,33 @@ mod tests {
         assert_eq!(key.public_key(), decoded.public_key());
     }
 
+    #[test]
+    fn managed_host_key_rejects_passphrase_protected_material() {
+        // The host-key contract is a provisioned *unencrypted* Ed25519 key.
+        // The production guard rejects encrypted keys in every lane (on the
+        // openssl lane the russh/ssh-key forks additionally cannot decrypt
+        // bcrypt-protected keys at all), so a passphrase-protected fixture
+        // must fail closed rather than fall back to another backend.
+        const ENCRYPTED_KEY: &str = concat!(
+        "-----BEGIN OPENSSH PRIVATE KEY-----\n",
+        "b3BlbnNzaC1rZXktdjEAAAAACmFlczI1Ni1jdHIAAAAGYmNyeXB0AAAAGAAAABClnYTpSA\n",
+        "yM2g/SFONc8PKHAAAAGAAAAAEAAAAzAAAAC3NzaC1lZDI1NTE5AAAAIOJVmtJzvzhSvyyt\n",
+        "r1f6+qlnXcGTwB6JrUGXJdb06FBkAAAAoMQAAzYLjhZ8WopBf5Of7BlEjGJNCKn8mAV79O\n",
+        "7fv5vvWaYh4+wS7Z8ixJNW8RThoNMc9EwCdwlOmSg1y9E6Em7/nhp+A/nIKWMqZj/Zv7t6\n",
+        "XlST7DcdL7YT+w4hIPHPVJY0NDm+rPHOSOKHC7Q6K8FHRZDLcSjsPDE3m315OSI8vt9ryL\n",
+        "XSLd9d+dPjHrchWIGOmwPTpOUcazZQNWq8KWs=\n",
+        "-----END OPENSSH PRIVATE KEY-----\n",
+    );
+        let secret = openshell_core::jwt::SecretSshHostKey::new(ENCRYPTED_KEY.to_string());
+        let error = parse_host_key(Some(&secret))
+            .expect_err("passphrase-protected host key must be rejected");
+        let message = error.to_string();
+        assert!(
+            message.contains("unencrypted"),
+            "the error must name the unencrypted-key contract: {message}"
+        );
+    }
+
     #[cfg(unix)]
     #[tokio::test]
     async fn pinned_identity_matches_direct_and_relayed_ssh_after_listener_restart() {
