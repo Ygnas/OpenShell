@@ -111,6 +111,7 @@ wrappers = [
 name = "openssl"
 reason = "Use openshell-crypto; exceptions are classified in CRYPTO.md."
 wrappers = [
+    "aws-sigv4",
     "jsonwebtoken-openssl",
     "openshell-crypto",
     "rustls-openssl",

@@ -143,6 +143,19 @@ policy invocation. Review source changes as well as manifests, extend the catalo
 when introducing a crypto library, and document every new exception here with
 its scope and migration requirement. Do not weaken the policy merely to pass CI.
 
+### Supervisor AWS request signing
+
+The opt-in `openshell-supervisor-network/openssl` feature enables system OpenSSL
+in `aws-sigv4`. The wrapper allowance covers the signer's dependency-owned
+digests and MACs. Either of `aws-sigv4`'s AWS-LC features takes precedence over
+OpenSSL, so verify the resolved feature set for the build.
+
+For a dedicated FIPS build, pass `--cfg aws_sdk_fips_only` via `RUSTFLAGS`
+to the build and to the matching dependency and audit checks. This removes the
+signer's RustCrypto-only dependencies. The flag applies to the entire Cargo
+invocation, so keep it out of workspace defaults. The signer feature does not
+select the supervisor's other crypto providers.
+
 ## OpenSSL and FIPS follow-up
 
 Backend capability reporting describes that backend's operations. A backend name,
