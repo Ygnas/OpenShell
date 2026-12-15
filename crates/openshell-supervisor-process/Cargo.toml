@@ -14,6 +14,7 @@ rust-version.workspace = true
 metrics = { workspace = true }
 openshell-sandbox-backend = { path = "../openshell-sandbox-backend" }
 openshell-core = { path = "../openshell-core", features = ["jwt"] }
+openshell-crypto = { workspace = true }
 openshell-isolation-interface = { path = "../openshell-isolation-interface" }
 openshell-ocsf = { path = "../openshell-ocsf" }
 
@@ -26,7 +27,6 @@ miette = { workspace = true }
 rand = "0.10"
 russh = "0.65.2"
 serde_json = { workspace = true }
-sha2 = { workspace = true }
 tokio = { workspace = true }
 tokio-stream = { workspace = true }
 tonic = { workspace = true, features = ["channel", "tls-native-roots"] }
@@ -39,6 +39,7 @@ libc = "0.2"
 rustix = { workspace = true, features = ["termios"] }
 
 [dev-dependencies]
+openshell-crypto = { workspace = true, features = ["aws-lc"] }
 metrics-exporter-prometheus = { workspace = true }
 openshell-sandbox-backend = { path = "../openshell-sandbox-backend", features = ["test-support"] }
 

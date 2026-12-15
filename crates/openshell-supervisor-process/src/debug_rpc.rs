@@ -22,7 +22,6 @@ use miette::{IntoDiagnostic, Result, WrapErr};
 use openshell_core::proto::{
     GetSandboxConfigRequest, RefreshSandboxTokenRequest, open_shell_client::OpenShellClient,
 };
-use sha2::{Digest, Sha256};
 
 use openshell_core::grpc_client::{
     AuthedChannel, GatewayCredentials, GatewayEndpoint, connect_channel_pub,
@@ -127,7 +126,7 @@ async fn run_refresh() -> Result<i32> {
                 .expiration_time
                 .as_ref()
                 .and_then(|value| openshell_core::time::timestamp_to_millis(value).ok());
-            print_token_summary(&inner.token, expires_at_ms);
+            print_token_summary(&inner.token, expires_at_ms)?;
             Ok(0)
         }
         Err(status) => {
@@ -139,7 +138,7 @@ async fn run_refresh() -> Result<i32> {
 
 fn run_show_token() -> Result<i32> {
     let token = read_local_token()?;
-    print_token_summary(&token, None);
+    print_token_summary(&token, None)?;
     Ok(0)
 }
 
@@ -167,9 +166,9 @@ fn decode_token_claims(token: &str) -> Result<serde_json::Value> {
         .wrap_err("failed to parse token payload as JSON")
 }
 
-fn print_token_summary(token: &str, expires_at_ms: Option<i64>) {
+fn print_token_summary(token: &str, expires_at_ms: Option<i64>) -> Result<()> {
     let claims = decode_token_claims(token).unwrap_or(serde_json::Value::Null);
-    let fingerprint = token_fingerprint(token);
+    let fingerprint = token_fingerprint(token)?;
     let expires_at_ms = expires_at_ms
         .or_else(|| {
             claims
@@ -193,11 +192,14 @@ fn print_token_summary(token: &str, expires_at_ms: Option<i64>) {
     println!(
         "fingerprint={fingerprint}\nexpires_at_ms={expires_at_ms}\nsandbox_id={sandbox_id}\nsubject={subject}\nissuer={issuer}"
     );
+    Ok(())
 }
 
-fn token_fingerprint(token: &str) -> String {
-    let digest = Sha256::digest(token.as_bytes());
-    format!("sha256:{}", &hex::encode(digest)[..16])
+fn token_fingerprint(token: &str) -> Result<String> {
+    let digest = openshell_crypto::sha256(token.as_bytes())
+        .into_diagnostic()
+        .wrap_err("failed to compute token fingerprint")?;
+    Ok(format!("sha256:{}", &hex::encode(digest)[..16]))
 }
 
 /// Read the token from the env/file/SA-bootstrap chain, but only the
@@ -264,6 +266,11 @@ fn code_name(c: tonic::Code) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn token_fingerprint_preserves_the_truncated_sha256_format() {
+        assert_eq!(token_fingerprint("abc").unwrap(), "sha256:ba7816bf8f01cfea");
+    }
 
     #[test]
     fn parse_flag_handles_space_separated() {
