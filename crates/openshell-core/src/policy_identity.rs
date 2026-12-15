@@ -8,8 +8,18 @@ use crate::proto::{
     SandboxPolicy as ProtoSandboxPolicy,
 };
 use prost::Message;
-use sha2::{Digest, Sha256};
 use std::collections::HashMap;
+use std::fmt::Write as _;
+
+fn sha256_hex(input: &[u8]) -> String {
+    let digest = openshell_crypto::sha256(input)
+        .expect("failed to hash policy identity with the selected crypto backend");
+    let mut output = String::with_capacity(2 * digest.len());
+    for byte in digest {
+        let _ = write!(output, "{byte:02x}");
+    }
+    output
+}
 
 #[allow(clippy::cast_possible_truncation)]
 const fn canonical_size(value: usize) -> [u8; 8] {
@@ -214,7 +224,7 @@ fn canonical_policy_bytes(policy: &ProtoSandboxPolicy) -> Vec<u8> {
 /// Compute a deterministic SHA-256 hash of a `SandboxPolicy`, recursively
 /// sorting every protobuf map while preserving repeated-field order.
 pub fn deterministic_policy_hash(policy: &ProtoSandboxPolicy) -> String {
-    format!("{:x}", Sha256::digest(canonical_policy_bytes(policy)))
+    sha256_hex(&canonical_policy_bytes(policy))
 }
 
 /// Derive token-grant authorities from a provider record and its complete profile rule.
@@ -284,7 +294,7 @@ fn token_grant_owner(domain: &[u8], identity: &[u8], policy: &[u8], index: usize
     append_canonical_bytes(&mut input, identity);
     append_canonical_bytes(&mut input, policy);
     input.extend_from_slice(&canonical_size(index));
-    format!("grant-owner:v1:{:x}", Sha256::digest(input))
+    format!("grant-owner:v1:{}", sha256_hex(&input))
 }
 
 #[cfg(test)]

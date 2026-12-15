@@ -278,7 +278,7 @@ impl ProvisioningEvidence {
         binding.extend_from_slice(native_evidence);
         Ok(Self {
             generation,
-            evidence_digest: Sha256Digest::compute(&binding),
+            evidence_digest: Sha256Digest::compute(&binding)?,
         })
     }
 
@@ -518,10 +518,10 @@ impl From<Sha256Digest> for String {
 }
 
 impl Sha256Digest {
-    fn compute(bytes: &[u8]) -> Self {
-        use sha2::{Digest as _, Sha256};
-
-        Self(Sha256::digest(bytes).into())
+    fn compute(bytes: &[u8]) -> Result<Self, BackendError> {
+        openshell_crypto::sha256(bytes).map(Self).map_err(|error| {
+            BackendError::Unavailable(format!("failed to hash provisioning evidence: {error}"))
+        })
     }
 
     /// Return the raw digest bytes.

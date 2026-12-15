@@ -14,7 +14,7 @@ fn selected_context() -> CryptoContext {
 }
 
 /// Install the executable's providers before dependencies can select providers.
-pub(super) fn install() -> Result<()> {
+pub fn install() -> Result<()> {
     let context = selected_context();
     let tls_provider = context.backend().tls_provider();
     openshell_crypto::install_default_context(context)
@@ -33,7 +33,7 @@ pub(super) fn install() -> Result<()> {
 
 /// Tests that bypass `main` still need the explicit OpenSSL context.
 #[cfg(test)]
-pub(super) fn install_for_test() {
+pub fn install_for_test() {
     #[cfg(feature = "crypto-openssl")]
     {
         static INSTALL: std::sync::Once = std::sync::Once::new();

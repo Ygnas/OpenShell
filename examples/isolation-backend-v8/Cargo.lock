@@ -2342,7 +2342,6 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
- "sha2 0.10.9",
  "thiserror",
  "tokio",
  "tokio-stream",
@@ -2395,9 +2394,9 @@ name = "openshell-isolation-interface"
 version = "0.0.0"
 dependencies = [
  "openshell-core",
+ "openshell-crypto",
  "serde",
  "serde_json",
- "sha2 0.10.9",
  "tokio",
 ]
 

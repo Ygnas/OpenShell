@@ -4,7 +4,6 @@
 //! Experimental driver-independent application listener configuration.
 
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 
 pub const DEFAULT_APP_MAX_CONNECTIONS: usize = 1024;
 pub const DEFAULT_APP_MAX_CONNECTIONS_PER_SANDBOX: usize = 64;
@@ -180,15 +179,9 @@ pub fn service_route_hash_label(
     sandbox: &str,
     service: Option<&str>,
 ) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(gateway_name.as_bytes());
-    hasher.update([0]);
-    hasher.update(workspace.as_bytes());
-    hasher.update([0]);
-    hasher.update(sandbox.as_bytes());
-    hasher.update([0]);
-    hasher.update(service.unwrap_or("").as_bytes());
-    let digest = hasher.finalize();
+    let input = [gateway_name, workspace, sandbox, service.unwrap_or("")].join("\0");
+    let digest = openshell_crypto::sha256(input.as_bytes())
+        .expect("failed to hash application route identity with the selected crypto backend");
     base32_lower_no_padding(&digest[..10])
 }
 
