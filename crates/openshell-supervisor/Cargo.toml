@@ -17,7 +17,7 @@ path = "src/main.rs"
 [dependencies]
 openshell-policy-cedar-runtime = { path = "../openshell-policy-cedar-runtime", optional = true }
 openshell-policy-runtime-interface = { path = "../openshell-policy-runtime-interface" }
-openshell-crypto = { workspace = true, features = ["aws-lc"] }
+openshell-crypto = { workspace = true }
 openshell-core = { path = "../openshell-core", default-features = false, features = ["jwt", "trace-context"] }
 openshell-extension-core = { path = "../openshell-extension-core" }
 openshell-isolation-interface = { path = "../openshell-isolation-interface" }
@@ -67,14 +67,16 @@ tracing-subscriber = { workspace = true }
 uuid = { workspace = true }
 
 [features]
-default = ["telemetry", "bundled-ca-roots"]
+default = ["telemetry", "bundled-ca-roots", "crypto-aws-lc"]
+crypto-aws-lc = ["openshell-crypto/aws-lc"]
+crypto-openssl = ["openshell-crypto/openssl"]
 # Opt-in bundle for experimental features; stable builds leave it off.
 experimental = [
     "dep:openshell-policy-cedar-runtime",
     "openshell-supervisor-network/experimental",
 ]
-system-ca-roots = ["telemetry"]
-defaults-without-telemetry = ["bundled-ca-roots"]
+system-ca-roots = ["telemetry", "crypto-aws-lc"]
+defaults-without-telemetry = ["bundled-ca-roots", "crypto-aws-lc"]
 telemetry = ["openshell-core/telemetry"]
 bundled-ca-roots = ["openshell-supervisor-network/bundled-ca-roots"]
 

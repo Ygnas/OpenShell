@@ -281,6 +281,7 @@ mod tests {
     // use Tokio's current-thread test runtime.
     #[allow(clippy::future_not_send)]
     async fn dedicated_wait(disconnect: bool, bind_address: &str) {
+        crate::crypto_startup::install_for_test();
         let root = tempfile::tempdir().unwrap();
         let session = openshell_core::SandboxSessionId::new();
         let tls = generate_sandbox_tls_material(session).unwrap();

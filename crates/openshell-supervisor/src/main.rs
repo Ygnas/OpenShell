@@ -20,6 +20,13 @@ use tracing::{error, info, warn};
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::{Layer as _, layer::SubscriberExt as _, util::SubscriberInitExt as _};
 
+#[cfg(all(feature = "crypto-aws-lc", feature = "crypto-openssl"))]
+compile_error!("enable exactly one supervisor backend: `crypto-aws-lc` or `crypto-openssl`");
+#[cfg(not(any(feature = "crypto-aws-lc", feature = "crypto-openssl")))]
+compile_error!("enable one supervisor backend: `crypto-aws-lc` or `crypto-openssl`");
+
+#[cfg(any(feature = "crypto-aws-lc", feature = "crypto-openssl"))]
+mod crypto_startup;
 mod logging;
 mod shared;
 #[cfg(test)]
@@ -598,6 +605,9 @@ fn validate_main_exit_marker(marker: Option<&Path>) -> Result<()> {
 }
 
 fn main() -> Result<()> {
+    #[cfg(any(feature = "crypto-aws-lc", feature = "crypto-openssl"))]
+    crypto_startup::install()?;
+
     let raw_args = std::env::args().collect::<Vec<_>>();
     if raw_args.get(1).map(String::as_str) == Some(DEBUG_RPC_SUBCOMMAND) {
         let runtime = tokio::runtime::Builder::new_current_thread()
@@ -605,7 +615,6 @@ fn main() -> Result<()> {
             .build()
             .into_diagnostic()?;
         return runtime.block_on(async move {
-            openshell_crypto::tls::ensure_default_provider();
             let exit = openshell_supervisor_process::debug_rpc::run(
                 &raw_args[2..],
                 openshell_core::extension_protocol::capabilities_if(
@@ -648,7 +657,6 @@ fn main() -> Result<()> {
         ));
     }
     validate_role_arguments(&args)?;
-    openshell_crypto::tls::ensure_default_provider();
     arm_parent_liveness(args.parent_liveness_stdin)?;
     validate_main_exit_marker(args.main_exit_marker.as_deref())?;
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -759,7 +767,6 @@ fn main() -> Result<()> {
     let ocsf_layer = ocsf_export.as_ref().map(openshell_otel::OcsfOtlp::layer);
 
     let exit_code = runtime.block_on(async move {
-        openshell_crypto::tls::ensure_default_provider();
         let log_push_state = if let (Some(sandbox_id), Some(endpoint), Some(credentials)) = (
             &args.sandbox_id,
             &args.openshell_endpoint,
@@ -1471,6 +1478,7 @@ mod tests {
                 use opentelemetry::trace::{Tracer as _, TracerProvider as _};
                 use tracing_subscriber::prelude::*;
 
+                crypto_startup::install_for_test();
                 let pki = TestPki::generate();
                 let mut collector =
                     OtlpHttpTestServer::start_with_tls(&ServerTls::mutual(&pki)).await;
@@ -1601,6 +1609,7 @@ mod tests {
 
     #[tokio::test]
     async fn ocsf_export_starts_only_with_a_valid_endpoint() {
+        crypto_startup::install_for_test();
         let config = |endpoint| openshell_otel::OtlpExportConfig {
             endpoint,
             service_name: openshell_otel::ServiceName::Fixed(SERVICE_NAME),

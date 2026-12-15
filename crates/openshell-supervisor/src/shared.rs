@@ -118,7 +118,6 @@ from sandbox runtimes)",
         .build()
         .into_diagnostic()?;
     runtime.block_on(async {
-        openshell_crypto::tls::ensure_default_provider();
         let console_filter = tracing_subscriber::EnvFilter::try_from_default_env()
             .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(&args.log_level));
         // Process-wide OCSF JSON output stays off; each sandbox instance's own

@@ -2,6 +2,23 @@
 
 The supervisor loads and reconciles policy, maintains provider credentials, applies network and MCP inspection, and drives the admitted isolation backend through attachment, confirmation, and workload start.
 
+## Crypto backend
+
+The executable installs its crypto context and TLS and JWT providers before
+starting any supervisor mode. Startup fails if a provider was already installed.
+Default, `defaults-without-telemetry`, and `system-ca-roots` builds use AWS-LC.
+Select system OpenSSL explicitly for the supervisor's facade and providers:
+
+```shell
+cargo build --locked -p openshell-supervisor --bin openshell-supervisor \
+  --no-default-features --features crypto-openssl,telemetry,bundled-ca-roots
+```
+
+Omit `telemetry` for a telemetry-free build or `bundled-ca-roots` for system CA
+roots only. Select exactly one crypto backend. SSH and AWS signing choose their
+own providers. This build selection does not change SPIFFE's Cargo features or
+the Workload API's verification behavior.
+
 ## Backend startup
 
 The supervisor binary selects a backend setup and collects its launch inputs into a public `SandboxInstanceConfig`. Shared startup receives that config and the trusted backend setup separately. The `backend_setup` module owns that backend's launch-data decoder, workload policy discovery, and client construction. Descriptor contents cannot select an implementation.
